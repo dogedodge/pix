@@ -38,6 +38,105 @@ export interface CredentialStatus {
   guidance: string[];
 }
 
+export type AuthMethod = "api_key" | "oauth";
+
+export interface AuthStatusInfo {
+  configured: boolean;
+  source?: "stored" | "runtime" | "environment" | "fallback" | "models_json_key" | "models_json_command";
+  label?: string;
+}
+
+export interface AccountProvider {
+  id: string;
+  name: string;
+  apiKey: boolean;
+  apiKeyLogin: boolean;
+  apiKeyName?: string;
+  oauth: boolean;
+  oauthName?: string;
+  oauthLabel?: string;
+  subscription: boolean;
+  custom?: boolean;
+  status: AuthStatusInfo;
+  storedType?: AuthMethod;
+}
+
+export type LoginPrompt =
+  | { type: "text"; message: string; placeholder?: string }
+  | { type: "secret"; message: string; placeholder?: string }
+  | { type: "manual_code"; message: string; placeholder?: string }
+  | {
+      type: "select";
+      message: string;
+      options: Array<{ id: string; label: string; description?: string }>;
+      default?: string;
+    };
+
+export type LoginNotify =
+  | { type: "info"; message: string; links?: Array<{ url: string; label?: string }> }
+  | { type: "auth_url"; url: string; instructions?: string }
+  | {
+      type: "device_code";
+      userCode: string;
+      verificationUri: string;
+      openBrowserOnConfirm?: boolean;
+      copyCodeOnConfirm?: boolean;
+      intervalSeconds?: number;
+      expiresInSeconds?: number;
+    }
+  | { type: "progress"; message: string };
+
+export interface LoginSession {
+  providerId: string;
+  authType: AuthMethod;
+  status: "running" | "prompt" | "done" | "error" | "cancelled";
+  prompt?: LoginPrompt;
+  events: LoginNotify[];
+  error?: string;
+}
+
+export interface CustomProviderForm {
+  id: string;
+  name: string;
+  baseUrl: string;
+  api: string;
+  apiKey?: string;
+  authHeader?: boolean;
+  modelsText: string;
+}
+
+export interface CustomProviderView {
+  id: string;
+  name?: string;
+  baseUrl?: string;
+  api?: string;
+  authHeader?: boolean;
+  apiKeyPresent: boolean;
+  apiKeyHint: string;
+  models: Array<{ id: string; name?: string; api?: string }>;
+}
+
+export type ConfigScope = "user" | "project";
+export type ConfigKind = "settings" | "mcp" | "keybindings" | "models" | "agents" | "system" | "appendSystem";
+
+export interface PiConfigSnapshot {
+  agentDir: string;
+  projectDir: string | null;
+  projectTrusted: boolean;
+  userSettings: Record<string, unknown>;
+  projectSettings: Record<string, unknown>;
+  userMcpText: string;
+  projectMcpText: string;
+  keybindingsText: string;
+  models: CustomProviderView[];
+  userAgents: string;
+  userSystem: string;
+  userAppend: string;
+  projectSystem: string;
+  projectAppend: string;
+  errors: string[];
+}
+
 export interface FileDiff {
   path: string;
   tool: string;
@@ -122,6 +221,9 @@ export interface AppSnapshot {
   diffs: FileDiff[];
   streaming: boolean;
   credentials: CredentialStatus;
+  accounts: AccountProvider[];
+  login: LoginSession | null;
+  piConfig: PiConfigSnapshot;
   approval: ApprovalRequest | null;
   stats: SessionStatsSnapshot;
   engine: "pi-rpc" | "demo";
@@ -155,5 +257,15 @@ export interface PixBridge {
   setTheme(theme: ThemePreference): Promise<void>;
   respondApproval(id: string, decision: "allow" | "deny"): Promise<void>;
   refresh(): Promise<void>;
+  refreshAccounts(): Promise<void>;
+  startLogin(providerId: string, authType: AuthMethod, apiKey?: string): Promise<void>;
+  answerLogin(value: string): Promise<void>;
+  cancelLogin(): Promise<void>;
+  logoutProvider(providerId: string): Promise<void>;
+  upsertCustomProvider(form: CustomProviderForm): Promise<void>;
+  removeCustomProvider(providerId: string): Promise<void>;
+  patchSetting(scope: ConfigScope, path: string, value: unknown): Promise<void>;
+  writeConfigText(kind: Exclude<ConfigKind, "settings" | "models">, scope: ConfigScope, text: string): Promise<void>;
+  openExternal(url: string): Promise<void>;
   onEvent(listener: (event: PixEvent) => void): () => void;
 }

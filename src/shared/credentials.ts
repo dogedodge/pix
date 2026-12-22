@@ -42,8 +42,7 @@ export function inspectCredentials(env: NodeJS.ProcessEnv = process.env, agentDi
       ? [`Using ${sources[0]}.`]
       : [
           "pix did not find a pi provider credential.",
-          "In a terminal, run `pi` then `/login` and pick a provider (OAuth or API key). That writes ~/.pi/agent/auth.json.",
-          "Or export a key before launching pix, for example ANTHROPIC_API_KEY, OPENAI_API_KEY, or OPENROUTER_API_KEY.",
+          "Open Settings → 账户 / 模型供应商 and sign in with an API key or OAuth. Credentials are stored in ~/.pi/agent/auth.json.",
           "You can still open a folder and replay a local demo thread without a key.",
         ],
   };

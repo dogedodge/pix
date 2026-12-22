@@ -12,6 +12,14 @@
 
 ![深色模式](docs/screenshots/dark-mode.png)
 
+![账户 / 模型供应商](docs/screenshots/accounts.png)
+
+![OAuth 登录](docs/screenshots/login-oauth.png)
+
+![自定义供应商](docs/screenshots/custom-provider.png)
+
+![pi 配置](docs/screenshots/pi-config.png)
+
 ## 功能（MVP）
 
 - 打开本地项目文件夹
@@ -21,6 +29,9 @@
 - 读取 `~/.pi/agent/sessions/` 下该项目的历史线程（pi 的 JSONL session 文件）
 - 从 pi 已配置的模型列表中切换 provider/model
 - 无凭证时给出配置指引，并可使用内置 **demo** 回放（离线录制的事件流）
+- **应用内登录**：Settings → 账户 / 模型供应商。API key 与 OAuth（浏览器 + device code + 手动回调）写入 `~/.pi/agent/auth.json`，不必再开 pi 终端 `/login`
+- **自定义供应商**：表单写入 `~/.pi/agent/models.json`（保留未知字段）
+- **pi 配置**：用户级 `~/.pi/agent` 与项目级 `.pi/` 的 settings / mcp / keybindings / SYSTEM.md / APPEND_SYSTEM.md / AGENTS.md
 - 浅色 / 深色主题；composer 上的 Local / Worktree、Auto / Ask
 
 **仍为占位：** Worktree 隔离、内置终端、附件、云端运行、插件与定时任务。Ask 权限在 demo 引擎中会拦截工具调用；接入真实 pi 时，除非加载了 ask 类扩展，工具仍按 pi 默认直接执行。
@@ -50,22 +61,19 @@ pnpm dev
 
 ## 配置 pi 凭证
 
-pix **不自带模型**。它使用你机器上已为 pi 配置好的凭据：
+pix **不自带模型**。在应用内完成登录，不必使用 pi 终端：
 
-1. 安装 CLI：`npm i -g @earendil-works/pi-coding-agent`（开发 pix 时依赖里已包含，不必全局安装）。
-2. 终端运行 `pi`，输入 `/login`，选择供应商（OAuth 或 API key）。凭据写入 `~/.pi/agent/auth.json`。
-3. 或在启动 pix 前导出环境变量，例如：
+1. 打开 Settings → **账户 / 模型供应商**。
+2. API key 供应商：粘贴密钥（界面不会回显已保存的密钥）。
+3. OAuth / 订阅供应商（ChatGPT/Codex、GitHub Copilot、Google、Kimi 等）：在系统浏览器中打开登录页，显示 device code，可取消，也可粘贴手动回调。
+4. 自定义 OpenAI 兼容供应商：填写名称、base URL、API key、API 类型与模型列表，写入 `~/.pi/agent/models.json`。
+5. 凭据变更后 pix 会重启 `pi --mode rpc`，使正在运行的会话用上新凭据。
 
-```bash
-export ANTHROPIC_API_KEY=...
-export OPENAI_API_KEY=...
-export OPENROUTER_API_KEY=...
-pnpm dev
-```
+也可继续用环境变量（`ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `OPENROUTER_API_KEY` 等）。完整供应商列表见 [pi Providers](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/providers.md)。
 
-完整供应商列表见 [pi Providers](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/providers.md)。
+登录实现走 Node 子进程里的 pi `ModelRuntime`（`login` / `logout` / `listCredentials` / `getProviderAuthStatus`），而不是 Electron 主进程直接加载 SDK，以免撞上 `@silvia-odwyer/photon-node` 的原生模块 ABI。
 
-没有 key 时，pix 会显示配置说明，并允许用 **demo 引擎** 浏览界面（录制的 JSON 事件流，不会改磁盘上的项目文件）。强制 demo：
+没有 key 时，pix 会显示登录引导并打开账户页，同时允许用 **demo 引擎** 浏览界面（录制的 JSON 事件流，不会改磁盘上的项目文件）。强制 demo：
 
 ```bash
 PIX_DEMO=1 pnpm dev
@@ -97,4 +105,4 @@ pnpm preview:ui      # renderer-only, recorded demo stream
 pnpm test && pnpm typecheck && pnpm lint && pnpm build
 ```
 
-Configure models the same way as pi: `pi` then `/login`, or export `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `OPENROUTER_API_KEY`. With no credentials, pix stays usable via the offline recorded event stream.
+Sign in from **Settings → 账户 / 模型供应商** (API key, OAuth, custom `models.json` providers). Edit pi’s user and project config from **Settings → pi 配置**. You should not need the pi terminal or `/login`. Environment variables still work. With no credentials, pix stays usable via the offline recorded event stream.

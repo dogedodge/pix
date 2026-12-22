@@ -43,7 +43,8 @@ describe("credentials", () => {
   it("guides when nothing is configured", () => {
     const status = inspectCredentials({} as NodeJS.ProcessEnv, join(tmpdir(), "missing-agent"));
     expect(status.ready).toBe(false);
-    expect(status.guidance.length).toBeGreaterThan(1);
+    expect(status.guidance.join(" ")).toMatch(/账户 \/ 模型供应商/);
+    expect(status.guidance.join(" ")).not.toMatch(/\bpi\b.*\/login/);
   });
 });
 

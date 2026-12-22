@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { AppSnapshot, PixBridge, PixEvent } from "../../shared/types";
 import { formatRelativeTime, formatTokens } from "../../shared/format";
 import { Markdown } from "./markdown";
+import { SettingsPage } from "./SettingsPage";
 import {
   IconCheck,
   IconChevron,
@@ -35,7 +36,16 @@ export function App({ bridge }: { bridge: PixBridge }) {
   const [snap, setSnap] = useState<AppSnapshot | null>(null);
   const [sidebar, setSidebar] = useState(true);
   const [review, setReview] = useState(true);
-  const [page, setPage] = useState<"threads" | "settings">("threads");
+  const initialView = new URLSearchParams(window.location.search).get("view");
+  const [page, setPage] = useState<"threads" | "settings">(
+    initialView === "accounts" ||
+      initialView === "settings" ||
+      initialView === "pi-config" ||
+      initialView === "login" ||
+      initialView === "appearance"
+      ? "settings"
+      : "threads",
+  );
   const [search, setSearch] = useState(false);
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState("");
@@ -174,7 +184,11 @@ export function App({ bridge }: { bridge: PixBridge }) {
 
       <section className="main">
         {page === "settings" ? (
-          <Settings snap={snap} bridge={bridge} />
+          <SettingsPage
+            snap={snap}
+            bridge={bridge}
+            initialTab={initialView === "pi-config" ? "config" : initialView === "appearance" ? "appearance" : "accounts"}
+          />
         ) : (
           <div className="thread">
             <div className="thread-bar">
@@ -299,12 +313,13 @@ export function App({ bridge }: { bridge: PixBridge }) {
                 <div className="grow">
                   <h3>No pi credentials — demo engine is on</h3>
                   <p>
-                    Run <code>pi</code> then <code>/login</code>, or export{" "}
-                    <code>ANTHROPIC_API_KEY</code> / <code>OPENAI_API_KEY</code> /{" "}
-                    <code>OPENROUTER_API_KEY</code>. Threads still work offline from a recorded event
-                    stream.
+                    Sign in from pix: Settings → 账户 / 模型供应商. API key and OAuth both write
+                    ~/.pi/agent/auth.json. Threads still work offline from a recorded event stream.
                   </p>
                 </div>
+                <button className="btn primary" onClick={() => setPage("settings")}>
+                  Sign in
+                </button>
               </div>
             )}
 
@@ -507,47 +522,6 @@ export function App({ bridge }: { bridge: PixBridge }) {
     setPage("threads");
     await bridge.sendPrompt(value, snap?.streaming ? { streamingBehavior: "steer" } : undefined);
   }
-}
-
-function Settings({ snap, bridge }: { snap: AppSnapshot; bridge: PixBridge }) {
-  return (
-    <div className="settings">
-      <h2>Settings</h2>
-      <p>pix is a local desktop client. The coding agent is pi (`@earendil-works/pi-coding-agent`).</p>
-      <div className="settings-row">
-        <div>
-          <strong>Appearance</strong>
-          <p>Light, dark, or follow the OS.</p>
-        </div>
-        <div className="seg">
-          {(["light", "dark", "system"] as const).map((item) => (
-            <button key={item} className={snap.theme === item ? "active" : ""} onClick={() => void bridge.setTheme(item)}>
-              {item}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="settings-row">
-        <div>
-          <strong>Engine</strong>
-          <p>{snap.engine === "pi-rpc" ? "Live pi RPC subprocess" : "Recorded demo stream"}</p>
-        </div>
-        <span className="badge">{snap.engine}</span>
-      </div>
-      <div className="settings-row">
-        <div>
-          <strong>Credentials</strong>
-          <p>{snap.credentials.ready ? snap.credentials.sources.join(" · ") : "None found"}</p>
-        </div>
-      </div>
-      <div className="settings-row">
-        <div>
-          <strong>pi auth file</strong>
-          <p>{snap.credentials.authFile}</p>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 function currentProjectName(snap: AppSnapshot): string {

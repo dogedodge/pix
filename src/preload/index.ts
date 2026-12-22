@@ -17,6 +17,16 @@ const pix: PixBridge = {
   setTheme: (theme) => ipcRenderer.invoke("pix:setTheme", theme),
   respondApproval: (id, decision) => ipcRenderer.invoke("pix:respondApproval", id, decision),
   refresh: () => ipcRenderer.invoke("pix:refresh"),
+  refreshAccounts: () => ipcRenderer.invoke("pix:refreshAccounts"),
+  startLogin: (providerId, authType, apiKey) => ipcRenderer.invoke("pix:startLogin", providerId, authType, apiKey),
+  answerLogin: (value) => ipcRenderer.invoke("pix:answerLogin", value),
+  cancelLogin: () => ipcRenderer.invoke("pix:cancelLogin"),
+  logoutProvider: (providerId) => ipcRenderer.invoke("pix:logoutProvider", providerId),
+  upsertCustomProvider: (form) => ipcRenderer.invoke("pix:upsertCustomProvider", form),
+  removeCustomProvider: (providerId) => ipcRenderer.invoke("pix:removeCustomProvider", providerId),
+  patchSetting: (scope, path, value) => ipcRenderer.invoke("pix:patchSetting", scope, path, value),
+  writeConfigText: (kind, scope, text) => ipcRenderer.invoke("pix:writeConfigText", kind, scope, text),
+  openExternal: (url) => ipcRenderer.invoke("pix:openExternal", url),
   onEvent: (listener) => {
     const wrapped = (_event: unknown, payload: PixEvent): void => listener(payload);
     ipcRenderer.on("pix:event", wrapped);

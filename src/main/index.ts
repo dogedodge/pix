@@ -57,6 +57,9 @@ app.whenReady().then(async () => {
     systemTheme: () => (nativeTheme.shouldUseDarkColors ? "dark" : "light"),
     defaultFolder: process.cwd(),
     forceDemo: process.env.PIX_DEMO === "1",
+    openExternal: async (url) => {
+      if (url.startsWith("https://") || url.startsWith("http://")) await shell.openExternal(url);
+    },
   });
   await pix.boot();
 
@@ -85,6 +88,25 @@ app.whenReady().then(async () => {
     pix?.respondApproval(id, decision),
   );
   ipcMain.handle("pix:refresh", () => pix?.refresh());
+  ipcMain.handle("pix:refreshAccounts", () => pix?.refreshAccounts());
+  ipcMain.handle("pix:startLogin", (_event, providerId: string, authType: string, apiKey?: string) =>
+    pix?.startLogin(providerId, authType as "api_key" | "oauth", apiKey),
+  );
+  ipcMain.handle("pix:answerLogin", (_event, value: string) => pix?.answerLogin(value));
+  ipcMain.handle("pix:cancelLogin", () => pix?.cancelLogin());
+  ipcMain.handle("pix:logoutProvider", (_event, providerId: string) => pix?.logoutProvider(providerId));
+  ipcMain.handle("pix:upsertCustomProvider", (_event, form) => pix?.upsertCustomProvider(form));
+  ipcMain.handle("pix:removeCustomProvider", (_event, providerId: string) => pix?.removeCustomProvider(providerId));
+  ipcMain.handle("pix:patchSetting", (_event, scope: string, path: string, value: unknown) =>
+    pix?.patchSetting(scope as "user" | "project", path, value),
+  );
+  ipcMain.handle("pix:writeConfigText", (_event, kind: string, scope: string, text: string) =>
+    pix?.writeConfigText(kind as never, scope as "user" | "project", text),
+  );
+  ipcMain.handle("pix:openExternal", (_event, url: string) => {
+    if (url.startsWith("https://") || url.startsWith("http://")) return shell.openExternal(url);
+    return undefined;
+  });
 
   createWindow();
 

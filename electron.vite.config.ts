@@ -7,6 +7,12 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin()],
     build: {
       sourcemap: true,
+      rollupOptions: {
+        input: {
+          index: resolve("src/main/index.ts"),
+          "login-helper": resolve("src/main/login-helper.ts"),
+        },
+      },
     },
   },
   preload: {

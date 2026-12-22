@@ -2,13 +2,22 @@ import { basename } from "node:path";
 import { inspectCredentials } from "../shared/credentials";
 import { DEMO_MODELS, DEMO_PROJECT_ID, demoThreads, playTimedEvents, recordedPromptEvents } from "../shared/demo";
 import { titleFromPreview } from "../shared/format";
-import { listSessionsForCwd, sessionToThread } from "../shared/session-index";
+import { validateCustomProvider } from "../shared/models-file";
+import { emptyPiConfig } from "../shared/secrets";
+import { getAgentDir, listSessionsForCwd, sessionToThread } from "../shared/session-index";
 import { applyAgentEvent, emptyTranscript, itemsFromMessages, type AgentWireEvent, type TranscriptState } from "../shared/transcript";
 import type {
+  AccountProvider,
   AppSnapshot,
   ApprovalRequest,
+  AuthMethod,
+  ConfigKind,
+  ConfigScope,
+  CustomProviderForm,
+  LoginSession,
   ModelInfo,
   PermissionMode,
+  PiConfigSnapshot,
   PixEvent,
   ProjectInfo,
   RunMode,
@@ -17,7 +26,9 @@ import type {
   ThinkingLevel,
   ThreadInfo,
 } from "../shared/types";
+import { asLoginNotify, asLoginPrompt, AuthClient, emptyLogin } from "./auth-client";
 import { gitBranch } from "./git";
+import { deleteCustomProvider, loadPiConfig, patchSetting, saveCustomProvider, writeConfigText } from "./pi-files";
 import { PiRpcClient } from "./rpc-client";
 import type { PersistedState } from "./store";
 
@@ -28,6 +39,7 @@ export interface PixAppOptions {
   systemTheme: () => "light" | "dark";
   defaultFolder: string;
   forceDemo?: boolean;
+  openExternal?: (url: string) => Promise<void>;
 }
 
 export class PixApp {
@@ -54,6 +66,12 @@ export class PixApp {
   private error: string | null = null;
   private statusMessage?: string;
   private starting = Promise.resolve();
+  private accounts: AccountProvider[] = [];
+  private login: LoginSession | null = null;
+  private pendingPromptId: string | null = null;
+  private piConfig: PiConfigSnapshot = emptyPiConfig(getAgentDir(), null);
+  private auth = new AuthClient();
+  private authUnsub?: () => void;
 
   constructor(private readonly options: PixAppOptions) {
     this.persist = options.persist;
@@ -61,6 +79,7 @@ export class PixApp {
     this.runMode = options.persist.runMode;
     this.permission = options.persist.permission;
     this.projects = options.persist.projects.slice();
+    this.authUnsub = this.auth.onEvent((event) => this.onAuthEvent(event));
   }
 
   async boot(): Promise<void> {
@@ -75,6 +94,8 @@ export class PixApp {
       ];
     }
     const last = this.projects.find((item) => item.id === this.persist.lastProjectId) ?? this.projects[0];
+    this.piConfig = loadPiConfig(last.path);
+    await this.refreshAccounts();
     await this.selectProject(last.id, true);
   }
 
@@ -102,6 +123,9 @@ export class PixApp {
       diffs: this.transcript.diffs,
       streaming: this.transcript.streaming,
       credentials,
+      accounts: this.accounts,
+      login: this.login,
+      piConfig: this.piConfig,
       approval: this.approval,
       stats: this.stats,
       engine: this.engine,
@@ -319,21 +343,125 @@ export class PixApp {
     const project = this.currentProject();
     await this.reloadThreads(project);
     if (this.rpc) await this.refreshStats();
+    await this.refreshAccounts();
+    this.piConfig = loadPiConfig(project.path);
     this.emitSnapshot();
+  }
+
+  async refreshAccounts(): Promise<void> {
+    try {
+      this.accounts = await this.auth.listProviders();
+    } catch (error) {
+      this.accounts = [];
+      this.statusMessage = `Could not list providers: ${errorMessage(error)}`;
+    }
+    const listed = new Set(this.accounts.map((item) => item.id));
+    for (const custom of this.piConfig.models) {
+      if (listed.has(custom.id)) continue;
+      this.accounts.push({
+        id: custom.id,
+        name: custom.name ?? custom.id,
+        apiKey: true,
+        apiKeyLogin: true,
+        oauth: false,
+        subscription: false,
+        custom: true,
+        status: {
+          configured: custom.apiKeyPresent,
+          source: custom.apiKeyPresent ? "models_json_key" : undefined,
+        },
+      });
+    }
+    const customIds = new Set(this.piConfig.models.map((item) => item.id));
+    this.accounts = this.accounts.map((item) => (customIds.has(item.id) ? { ...item, custom: true } : item));
+    this.emitSnapshot();
+  }
+
+  async startLogin(providerId: string, authType: AuthMethod, apiKey?: string): Promise<void> {
+    this.login = emptyLogin(providerId, authType);
+    this.pendingPromptId = null;
+    this.emitSnapshot();
+    try {
+      await this.auth.login(providerId, authType, apiKey?.trim() || undefined);
+      if (this.login) this.login = { ...this.login, status: "done", prompt: undefined };
+      await this.afterCredentialChange();
+    } catch (error) {
+      const message = errorMessage(error);
+      if (this.login) {
+        this.login = {
+          ...this.login,
+          status: /cancel/i.test(message) ? "cancelled" : "error",
+          error: /cancel/i.test(message) ? undefined : message,
+          prompt: undefined,
+        };
+      }
+      this.emitSnapshot();
+      if (!/cancel/i.test(message)) throw error;
+    }
+  }
+
+  async answerLogin(value: string): Promise<void> {
+    if (!this.pendingPromptId) throw new Error("No login prompt is waiting");
+    const promptId = this.pendingPromptId;
+    this.pendingPromptId = null;
+    if (this.login) this.login = { ...this.login, status: "running", prompt: undefined };
+    this.emitSnapshot();
+    await this.auth.answer(promptId, value);
+  }
+
+  async cancelLogin(): Promise<void> {
+    await this.auth.cancel();
+    if (this.login) this.login = { ...this.login, status: "cancelled", prompt: undefined };
+    this.pendingPromptId = null;
+    this.emitSnapshot();
+  }
+
+  async logoutProvider(providerId: string): Promise<void> {
+    await this.auth.logout(providerId);
+    await this.afterCredentialChange();
+  }
+
+  async upsertCustomProvider(form: CustomProviderForm): Promise<void> {
+    const error = validateCustomProvider(form);
+    if (error) throw new Error(error);
+    saveCustomProvider(form);
+    await this.afterCredentialChange();
+  }
+
+  async removeCustomProvider(providerId: string): Promise<void> {
+    deleteCustomProvider(providerId);
+    await this.afterCredentialChange();
+  }
+
+  async patchSetting(scope: ConfigScope, path: string, value: unknown): Promise<void> {
+    patchSetting(this.currentProject().path, scope, path, value);
+    await this.afterConfigChange();
+  }
+
+  async writeConfigText(
+    kind: Exclude<ConfigKind, "settings" | "models">,
+    scope: ConfigScope,
+    text: string,
+  ): Promise<void> {
+    writeConfigText(this.currentProject().path, kind, scope, text);
+    await this.afterConfigChange();
   }
 
   async dispose(): Promise<void> {
     this.demoAbort?.abort();
     this.unsubRpc?.();
+    this.authUnsub?.();
+    await this.auth.cancel().catch(() => undefined);
+    await this.auth.stop();
     await this.rpc?.stop();
   }
 
-  private async restartEngine(project: ProjectInfo, fromBoot: boolean): Promise<void> {
-    this.starting = this.starting.then(() => this.restartEngineNow(project, fromBoot));
+  private async restartEngine(project: ProjectInfo, fromBoot = false, keepSession = false): Promise<void> {
+    this.starting = this.starting.then(() => this.restartEngineNow(project, fromBoot, keepSession));
     await this.starting;
   }
 
-  private async restartEngineNow(project: ProjectInfo, fromBoot: boolean): Promise<void> {
+  private async restartEngineNow(project: ProjectInfo, fromBoot: boolean, keepSession: boolean): Promise<void> {
     this.unsubRpc?.();
     await this.rpc?.stop();
     this.rpc = null;
@@ -366,8 +494,13 @@ export class PixApp {
       this.model = DEMO_MODELS[0];
     }
 
+    const previousThread = this.selectedThreadId;
+    const previousTranscript = this.transcript;
     await this.reloadThreads(project);
-    if (fromBoot && this.threads[0]) {
+    if (keepSession) {
+      this.selectedThreadId = previousThread;
+      this.transcript = previousTranscript;
+    } else if (fromBoot && this.threads[0]) {
       this.selectedThreadId = this.threads[0].id;
       if (this.engine === "demo") {
         this.selectedThreadId = null;
@@ -531,10 +664,43 @@ export class PixApp {
     );
   }
 
+  private async afterCredentialChange(): Promise<void> {
+    await this.auth.stop();
+    this.piConfig = loadPiConfig(this.currentProject().path);
+    await this.refreshAccounts();
+    await this.restartEngine(this.currentProject(), false, true);
+  }
+
+  private async afterConfigChange(): Promise<void> {
+    this.piConfig = loadPiConfig(this.currentProject().path);
+    await this.restartEngine(this.currentProject(), false, true);
+    this.emitSnapshot();
+  }
+
+  private onAuthEvent(event: { type: string; [key: string]: unknown }): void {
+    if (event.type === "prompt") {
+      this.pendingPromptId = typeof event.promptId === "string" ? event.promptId : null;
+      if (this.login) {
+        this.login = { ...this.login, status: "prompt", prompt: asLoginPrompt(event.prompt) };
+      }
+      this.emitSnapshot();
+      return;
+    }
+    if (event.type === "notify") {
+      const notify = asLoginNotify(event.event);
+      if (notify && this.login) this.login = { ...this.login, events: [...this.login.events, notify] };
+      this.emitSnapshot();
+      return;
+    }
+    if (event.type === "open_url" && typeof event.url === "string") {
+      void this.options.openExternal?.(event.url);
+    }
+  }
+
   private explainEngineError(error: unknown): string {
     const text = errorMessage(error);
     if (/auth|credential|api key|unauthorized|401|login/i.test(text)) {
-      return `${text}\n\nConfigure pi with \`pi\` then \`/login\`, or export a provider API key, then send again.`;
+      return `${text}\n\nOpen Settings → 账户 / 模型供应商 and sign in from pix.`;
     }
     return text;
   }

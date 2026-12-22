@@ -23,6 +23,10 @@
     "src/shared/transcript.ts",
     "src/shared/demo.ts",
     "src/shared/format.ts",
+    "src/shared/settings-fields.ts",
+    "src/shared/secrets.ts",
+    "src/shared/models-file.ts",
+    "src/shared/json-path.ts",
     "src/preload/index.d.ts"
   ]
 }
