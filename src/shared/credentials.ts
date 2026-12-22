@@ -33,6 +33,8 @@ export function inspectCredentials(env: NodeJS.ProcessEnv = process.env, agentDi
       sources.push("pi auth.json (unreadable)");
     }
   }
+  const fromModels = inspectModelsJson(agentDir, env);
+  if (fromModels.length) sources.push(`pi models.json (${fromModels.join(", ")})`);
   const ready = sources.length > 0;
   return {
     ready,
@@ -46,4 +48,71 @@ export function inspectCredentials(env: NodeJS.ProcessEnv = process.env, agentDi
           "You can still open a folder and replay a local demo thread without a key.",
         ],
   };
+}
+
+/**
+ * Same rules as pi 1.11.0 `configuredRequestAuthStatus` (provider-composer.js):
+ * a models.json `apiKey` is usable when it is a `!command`, a `$NAME` / `${NAME}`
+ * template whose env vars resolve, or any other literal (including dummy keys for
+ * local servers). `authHeader` only affects how a resolved key is sent; it does
+ * not make a provider configured on its own. A provider with no `apiKey` is not
+ * configured via models.json.
+ */
+function inspectModelsJson(agentDir: string, env: NodeJS.ProcessEnv): string[] {
+  const modelsFile = join(agentDir, "models.json");
+  if (!existsSync(modelsFile)) return [];
+  try {
+    const parsed = JSON.parse(readFileSync(modelsFile, "utf8")) as { providers?: unknown };
+    const providers = parsed.providers;
+    if (!providers || typeof providers !== "object" || Array.isArray(providers)) return [];
+    const ready: string[] = [];
+    for (const [id, raw] of Object.entries(providers as Record<string, unknown>)) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+      const apiKey = (raw as Record<string, unknown>).apiKey;
+      if (typeof apiKey !== "string") continue;
+      if (isModelsJsonApiKeyConfigured(apiKey, env)) ready.push(id);
+    }
+    return ready;
+  } catch {
+    return [];
+  }
+}
+
+function isModelsJsonApiKeyConfigured(apiKey: string, env: NodeJS.ProcessEnv): boolean {
+  if (apiKey.startsWith("!")) return true;
+  const names = modelsJsonEnvVarNames(apiKey);
+  return names.every((name) => Boolean(env[name] || process.env[name]));
+}
+
+function modelsJsonEnvVarNames(config: string): string[] {
+  const names: string[] = [];
+  let index = 0;
+  while (index < config.length) {
+    const dollar = config.indexOf("$", index);
+    if (dollar < 0) break;
+    const next = config[dollar + 1];
+    if (next === "$" || next === "!") {
+      index = dollar + 2;
+      continue;
+    }
+    if (next === "{") {
+      const end = config.indexOf("}", dollar + 2);
+      if (end < 0) {
+        index = dollar + 1;
+        continue;
+      }
+      const name = config.slice(dollar + 2, end);
+      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && !names.includes(name)) names.push(name);
+      index = end + 1;
+      continue;
+    }
+    const match = config.slice(dollar + 1).match(/^[A-Za-z_][A-Za-z0-9_]*/);
+    if (match) {
+      if (!names.includes(match[0])) names.push(match[0]);
+      index = dollar + 1 + match[0].length;
+      continue;
+    }
+    index = dollar + 1;
+  }
+  return names;
 }

@@ -46,6 +46,55 @@ describe("credentials", () => {
     expect(status.guidance.join(" ")).toMatch(/账户 \/ 模型供应商/);
     expect(status.guidance.join(" ")).not.toMatch(/\bpi\b.*\/login/);
   });
+
+  it("treats a models.json custom provider API key as a credential", async () => {
+    const agentDir = join(tmpdir(), `pix-agent-models-${Date.now()}`);
+    await mkdir(agentDir, { recursive: true });
+    await writeFile(
+      join(agentDir, "models.json"),
+      `${JSON.stringify({
+        providers: {
+          acme: {
+            name: "Acme",
+            baseUrl: "https://api.example.test/v1",
+            api: "openai-completions",
+            apiKey: "not-a-real-key",
+            authHeader: true,
+            models: [{ id: "acme-1" }],
+          },
+        },
+      })}\n`,
+    );
+    const status = inspectCredentials({} as NodeJS.ProcessEnv, agentDir);
+    expect(status.ready).toBe(true);
+    expect(status.sources.join(" ")).toMatch(/models\.json.*acme/);
+    expect(JSON.stringify(status)).not.toContain("not-a-real-key");
+    expect(status.guidance[0]).toMatch(/models\.json/);
+  });
+
+  it("matches pi models.json apiKey resolution", async () => {
+    const agentDir = join(tmpdir(), `pix-agent-models-shapes-${Date.now()}`);
+    await mkdir(agentDir, { recursive: true });
+    const unsetEnv = "PIX_CRED_TEST_MISSING_MODELS_JSON_KEY";
+    delete process.env[unsetEnv];
+    await writeFile(
+      join(agentDir, "models.json"),
+      `${JSON.stringify({
+        providers: {
+          ollama: { baseUrl: "http://127.0.0.1:11434/v1", api: "openai-completions", apiKey: "ollama" },
+          cmd: { baseUrl: "http://127.0.0.1:1/v1", api: "openai-completions", apiKey: "!echo test" },
+          missing: { baseUrl: "http://127.0.0.1:1/v1", api: "openai-completions", apiKey: `$${unsetEnv}` },
+          nokey: { baseUrl: "http://127.0.0.1:1/v1", api: "openai-completions", authHeader: false },
+        },
+      })}\n`,
+    );
+    const status = inspectCredentials({} as NodeJS.ProcessEnv, agentDir);
+    expect(status.ready).toBe(true);
+    expect(status.sources.join(" ")).toMatch(/ollama/);
+    expect(status.sources.join(" ")).toMatch(/cmd/);
+    expect(status.sources.join(" ")).not.toMatch(/missing/);
+    expect(status.sources.join(" ")).not.toMatch(/nokey/);
+  });
 });
 
 describe("persist store", () => {
