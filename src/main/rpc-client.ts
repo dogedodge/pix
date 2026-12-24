@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
 import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export interface RpcClientOptions {
   cwd: string;
@@ -220,20 +220,58 @@ export class PiRpcClient {
 
 export function resolvePiCli(): string {
   if (process.env.PIX_PI_CLI && existsSync(process.env.PIX_PI_CLI)) return process.env.PIX_PI_CLI;
-  const require = createRequire(import.meta.url);
-  const pkg = dirname(require.resolve("@earendil-works/pi-coding-agent/package.json"));
-  const candidates = [
-    join(pkg, "dist/bundle/cli.js"),
-    join(pkg, "dist/cli.js"),
-    join(pkg, "dist/bundle/rpc-entry.js"),
-  ];
-  const found = candidates.find((item) => existsSync(item));
+  const found = piCliCandidates().find((item) => existsSync(item));
   if (!found) {
-    throw new Error(
-      `Could not locate the pi CLI in ${pkg}. Install @earendil-works/pi-coding-agent or set PIX_PI_CLI.`,
-    );
+    throw new Error("Could not locate the pi CLI. Install @earendil-works/pi-coding-agent or set PIX_PI_CLI.");
   }
   return found;
+}
+
+/** pi 1.11+ does not export ./package.json; use the rpc-entry specifier and sibling CLI files. */
+export function piCliCandidates(): string[] {
+  const candidates: string[] = [];
+  const rpcEntry = fileFromSpecifier("@earendil-works/pi-coding-agent/rpc-entry");
+  if (rpcEntry) {
+    candidates.push(join(dirname(rpcEntry), "cli.js"), rpcEntry);
+  }
+  const pkgEntry = fileFromSpecifier("@earendil-works/pi-coding-agent");
+  const pkgRoot = pkgEntry ? walkPackageRoot(pkgEntry) : undefined;
+  if (pkgRoot) {
+    candidates.push(
+      join(pkgRoot, "dist/bundle/cli.js"),
+      join(pkgRoot, "dist/cli.js"),
+      join(pkgRoot, "dist/bundle/rpc-entry.js"),
+    );
+  }
+  const here = dirname(fileURLToPath(import.meta.url));
+  for (const root of [join(here, "../.."), join(here, "../../.."), process.cwd()]) {
+    candidates.push(
+      join(root, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"),
+      join(root, "node_modules/@earendil-works/pi-coding-agent/dist/cli.js"),
+      join(root, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/rpc-entry.js"),
+    );
+  }
+  return [...new Set(candidates)];
+}
+
+function fileFromSpecifier(specifier: string): string | undefined {
+  try {
+    const resolved = import.meta.resolve(specifier);
+    const path = resolved.startsWith("file:") ? fileURLToPath(resolved) : resolved;
+    return existsSync(path) ? path : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function walkPackageRoot(fromFile: string): string | undefined {
+  let dir = dirname(fromFile);
+  while (true) {
+    if (existsSync(join(dir, "package.json"))) return dir;
+    const parent = dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
 }
 
 function wait(ms: number): Promise<void> {
