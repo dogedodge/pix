@@ -218,13 +218,10 @@ export class PixApp {
     const prompt = text.trim();
     if (!prompt) return;
     const thread = this.ensureThread(prompt);
+    const timestamp = Date.now();
     this.transcript = applyAgentEvent(this.transcript, {
       type: "message_start",
-      message: { role: "user", content: prompt, timestamp: Date.now() },
-    });
-    this.transcript = applyAgentEvent(this.transcript, {
-      type: "message_end",
-      message: { role: "user", content: prompt, timestamp: Date.now() },
+      message: { role: "user", content: prompt, timestamp },
     });
     thread.preview = prompt;
     thread.name = thread.name === "New thread" ? titleFromPreview(prompt) : thread.name;

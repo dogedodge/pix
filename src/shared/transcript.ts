@@ -68,8 +68,7 @@ export function itemsFromMessages(messages: unknown[]): TranscriptState {
 function startMessage(state: TranscriptState, message: unknown): TranscriptState {
   const parsed = parseMessage(message);
   if (!parsed) return state;
-  const without = state.items.filter((item) => item.id !== parsed.id);
-  return { ...state, items: [...without, parsed], streaming: parsed.kind === "assistant" };
+  return { ...state, items: upsertParsedMessage(state.items, parsed), streaming: parsed.kind === "assistant" };
 }
 
 function endMessage(state: TranscriptState, message: unknown): TranscriptState {
@@ -98,8 +97,18 @@ function endMessage(state: TranscriptState, message: unknown): TranscriptState {
       return { ...state, items };
     }
   }
-  const without = state.items.filter((item) => item.id !== parsed.id);
-  return { ...state, items: [...without, parsed] };
+  return { ...state, items: upsertParsedMessage(state.items, parsed) };
+}
+
+function upsertParsedMessage(items: TranscriptItem[], parsed: TranscriptItem): TranscriptItem[] {
+  const without = items.filter((item) => item.id !== parsed.id);
+  if (parsed.kind === "user") {
+    const last = without[without.length - 1];
+    if (last?.kind === "user" && last.text === parsed.text) {
+      return [...without.slice(0, -1), { ...parsed, id: last.id, timestamp: last.timestamp }];
+    }
+  }
+  return [...without, parsed];
 }
 
 function findLastIndex<T>(items: T[], predicate: (item: T) => boolean): number {
@@ -177,10 +186,11 @@ function parseMessage(message: unknown, streaming = false): TranscriptItem | und
   const role = String(message.role ?? "");
   const timestamp = typeof message.timestamp === "number" ? message.timestamp : Date.now();
   if (role === "user") {
+    const text = textOf(message.content);
     return {
       kind: "user",
-      id: idFor("user", timestamp, textOf(message.content)),
-      text: textOf(message.content),
+      id: typeof message.id === "string" && message.id ? message.id : idFor("user", timestamp, text),
+      text,
       timestamp,
     };
   }

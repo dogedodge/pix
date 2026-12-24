@@ -88,6 +88,41 @@ describe("transcript reducer", () => {
     expect(state.items.some((item) => item.kind === "assistant")).toBe(true);
   });
 
+  it("collapses an optimistic user bubble with the later RPC copy", () => {
+    let state = emptyTranscript();
+    state = applyAgentEvent(state, {
+      type: "message_start",
+      message: { role: "user", content: "当前目录在哪里？", timestamp: 100 },
+    });
+    state = applyAgentEvent(state, {
+      type: "message_end",
+      message: { role: "user", content: "当前目录在哪里？", timestamp: 101 },
+    });
+    state = applyAgentEvent(state, {
+      type: "message_start",
+      message: { role: "user", content: "当前目录在哪里？", timestamp: 250 },
+    });
+    expect(state.items.filter((item) => item.kind === "user")).toHaveLength(1);
+    expect(state.items[0]).toMatchObject({ kind: "user", text: "当前目录在哪里？" });
+  });
+
+  it("keeps two identical user turns when an assistant reply is between them", () => {
+    let state = emptyTranscript();
+    state = applyAgentEvent(state, {
+      type: "message_end",
+      message: { role: "user", content: "ping", timestamp: 1 },
+    });
+    state = applyAgentEvent(state, {
+      type: "message_end",
+      message: { role: "assistant", content: [{ type: "text", text: "pong" }], timestamp: 2 },
+    });
+    state = applyAgentEvent(state, {
+      type: "message_end",
+      message: { role: "user", content: "ping", timestamp: 3 },
+    });
+    expect(state.items.filter((item) => item.kind === "user")).toHaveLength(2);
+  });
+
   it("hydrates history from get_messages", () => {
     const state = itemsFromMessages([
       { role: "user", content: "Hi", timestamp: 1 },
