@@ -404,20 +404,6 @@ export function App({ bridge }: { bridge: PixBridge }) {
                       Worktree
                     </button>
                   </div>
-                  <div className="seg">
-                    <button
-                      className={snap.permission === "auto" ? "active" : ""}
-                      onClick={() => void bridge.setPermission("auto")}
-                    >
-                      Auto
-                    </button>
-                    <button
-                      className={snap.permission === "ask" ? "active" : ""}
-                      onClick={() => void bridge.setPermission("ask")}
-                    >
-                      Ask
-                    </button>
-                  </div>
                   <div className="grow" />
                   <div className="composer-menus" ref={menusRef}>
                     {showEffortControl(snap.thinkingLevels ?? []) && (

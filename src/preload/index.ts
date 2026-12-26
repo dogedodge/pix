@@ -12,7 +12,6 @@ const pix: PixBridge = {
   abort: () => ipcRenderer.invoke("pix:abort"),
   setModel: (provider, modelId) => ipcRenderer.invoke("pix:setModel", provider, modelId),
   setThinkingLevel: (level) => ipcRenderer.invoke("pix:setThinkingLevel", level),
-  setPermission: (mode) => ipcRenderer.invoke("pix:setPermission", mode),
   setRunMode: (mode) => ipcRenderer.invoke("pix:setRunMode", mode),
   setTheme: (theme) => ipcRenderer.invoke("pix:setTheme", theme),
   respondApproval: (id, decision) => ipcRenderer.invoke("pix:respondApproval", id, decision),

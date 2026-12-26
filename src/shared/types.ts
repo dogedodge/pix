@@ -1,6 +1,5 @@
 export type ThemePreference = "light" | "dark" | "system";
 export type RunMode = "local" | "worktree";
-export type PermissionMode = "auto" | "ask";
 export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
 export interface ModelInfo {
@@ -209,7 +208,6 @@ export interface AppSnapshot {
   theme: ThemePreference;
   resolvedTheme: "light" | "dark";
   runMode: RunMode;
-  permission: PermissionMode;
   thinkingLevel: ThinkingLevel;
   thinkingLevels: ThinkingLevel[];
   models: ModelInfo[];
@@ -253,7 +251,6 @@ export interface PixBridge {
   abort(): Promise<void>;
   setModel(provider: string, modelId: string): Promise<void>;
   setThinkingLevel(level: ThinkingLevel): Promise<void>;
-  setPermission(mode: PermissionMode): Promise<void>;
   setRunMode(mode: RunMode): Promise<void>;
   setTheme(theme: ThemePreference): Promise<void>;
   respondApproval(id: string, decision: "allow" | "deny"): Promise<void>;
