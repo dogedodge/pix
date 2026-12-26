@@ -1,6 +1,12 @@
 import { basename } from "node:path";
 import { inspectCredentials } from "../shared/credentials";
 import { DEMO_MODELS, DEMO_PROJECT_ID, demoThreads, playTimedEvents, recordedPromptEvents } from "../shared/demo";
+import {
+  clampThinkingLevel,
+  isThinkingLevel,
+  parseThinkingLevels,
+  thinkingLevelsForDemo,
+} from "../shared/composer-menus";
 import { titleFromPreview } from "../shared/format";
 import { validateCustomProvider } from "../shared/models-file";
 import { emptyPiConfig } from "../shared/secrets";
@@ -49,6 +55,7 @@ export class PixApp {
   private runMode: RunMode;
   private permission: PermissionMode;
   private thinkingLevel: ThinkingLevel = "medium";
+  private thinkingLevels: ThinkingLevel[] = ["off", "minimal", "low", "medium", "high"];
   private projects: ProjectInfo[];
   private threads: ThreadInfo[] = [];
   private selectedProjectId: string | null = null;
@@ -113,6 +120,7 @@ export class PixApp {
       runMode: this.runMode,
       permission: this.permission,
       thinkingLevel: this.thinkingLevel,
+      thinkingLevels: this.thinkingLevels,
       models: this.models,
       model: this.model,
       projects: this.projects,
@@ -283,17 +291,20 @@ export class PixApp {
         this.error = errorMessage(error);
       }
     }
+    await this.refreshThinking();
     this.emitSnapshot();
   }
 
   async setThinkingLevel(level: ThinkingLevel): Promise<void> {
-    this.thinkingLevel = level;
     if (this.rpc) {
       try {
         await this.rpc.setThinkingLevel(level);
       } catch (error) {
         this.error = errorMessage(error);
       }
+      await this.refreshThinking();
+    } else if (this.thinkingLevels.includes(level)) {
+      this.thinkingLevel = level;
     }
     this.emitSnapshot();
   }
@@ -507,6 +518,7 @@ export class PixApp {
       await this.newThread();
     }
     this.stats.branch = await gitBranch(project.path);
+    await this.refreshThinking();
     this.emitSnapshot();
   }
 
@@ -519,12 +531,29 @@ export class PixApp {
       const state = await this.rpc.getState();
       if (state.model && typeof state.model === "object") this.model = asModel(state.model) ?? this.models[0];
       else this.model = this.models[0];
-      if (typeof state.thinkingLevel === "string") this.thinkingLevel = state.thinkingLevel as ThinkingLevel;
+      await this.refreshThinking();
       await this.refreshStats();
     } catch (error) {
       this.error = errorMessage(error);
       this.models = DEMO_MODELS;
       this.model = DEMO_MODELS[0];
+      this.thinkingLevels = thinkingLevelsForDemo(this.model);
+      this.thinkingLevel = clampThinkingLevel(this.thinkingLevel, this.thinkingLevels);
+    }
+  }
+
+  private async refreshThinking(): Promise<void> {
+    if (this.engine !== "pi-rpc" || !this.rpc) {
+      this.thinkingLevels = thinkingLevelsForDemo(this.model);
+      this.thinkingLevel = clampThinkingLevel(this.thinkingLevel, this.thinkingLevels);
+      return;
+    }
+    try {
+      this.thinkingLevels = parseThinkingLevels(await this.rpc.getAvailableThinkingLevels());
+      const state = await this.rpc.getState();
+      if (isThinkingLevel(state.thinkingLevel)) this.thinkingLevel = state.thinkingLevel;
+    } catch {
+      this.thinkingLevels = thinkingLevelsForDemo(this.model);
     }
   }
 

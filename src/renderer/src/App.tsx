@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { showEffortControl } from "../../shared/composer-menus";
 import type { AppSnapshot, PixBridge, PixEvent } from "../../shared/types";
 import { formatRelativeTime, formatTokens } from "../../shared/format";
+import { EffortMenu, ModelMenu } from "./ComposerMenus";
 import { Markdown } from "./markdown";
 import { SettingsPage } from "./SettingsPage";
 import {
@@ -49,7 +51,8 @@ export function App({ bridge }: { bridge: PixBridge }) {
   const [search, setSearch] = useState(false);
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState("");
-  const [modelOpen, setModelOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<"model" | "effort" | null>(null);
+  const menusRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -74,6 +77,23 @@ export function App({ bridge }: { bridge: PixBridge }) {
     if (!snap) return;
     document.documentElement.dataset.theme = snap.resolvedTheme;
   }, [snap]);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const onPointer = (event: MouseEvent) => {
+      if (!(event.target instanceof Node)) return;
+      if (!menusRef.current?.contains(event.target)) setOpenMenu(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpenMenu(null);
+    };
+    window.addEventListener("mousedown", onPointer);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onPointer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [openMenu]);
 
   const selectedThread = useMemo(
     () => snap?.threads.find((item) => item.id === snap.selectedThreadId),
@@ -358,6 +378,7 @@ export function App({ bridge }: { bridge: PixBridge }) {
                   placeholder="Ask pix to work in this folder…"
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
+                  onFocus={() => setOpenMenu(null)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" && !event.shiftKey) {
                       event.preventDefault();
@@ -398,28 +419,58 @@ export function App({ bridge }: { bridge: PixBridge }) {
                     </button>
                   </div>
                   <div className="grow" />
-                  <div className="menu">
-                    <button className="menu-btn" onClick={() => setModelOpen((v) => !v)}>
-                      {snap.model?.name ?? snap.model?.id ?? "Model"}
-                      <IconChevron />
-                    </button>
-                    {modelOpen && (
-                      <div className="menu-pop">
-                        {snap.models.map((item) => (
-                          <button
-                            key={`${item.provider}/${item.id}`}
-                            className={item.id === snap.model?.id && item.provider === snap.model?.provider ? "active" : ""}
-                            onClick={() => {
-                              setModelOpen(false);
-                              void bridge.setModel(item.provider, item.id);
+                  <div className="composer-menus" ref={menusRef}>
+                    {showEffortControl(snap.thinkingLevels ?? []) && (
+                      <div className="menu">
+                        <button
+                          className="menu-btn"
+                          type="button"
+                          aria-haspopup="listbox"
+                          aria-expanded={openMenu === "effort"}
+                          aria-label={`Effort: ${snap.thinkingLevel}`}
+                          title="Effort"
+                          onClick={() => setOpenMenu((value) => (value === "effort" ? null : "effort"))}
+                        >
+                          {snap.thinkingLevel}
+                          <IconChevron />
+                        </button>
+                        {openMenu === "effort" && (
+                          <EffortMenu
+                            levels={snap.thinkingLevels}
+                            current={snap.thinkingLevel}
+                            onClose={() => setOpenMenu(null)}
+                            onSelect={(level) => {
+                              setOpenMenu(null);
+                              void bridge.setThinkingLevel(level);
                             }}
-                          >
-                            {item.name ?? item.id}
-                            <small style={{ display: "block", color: "var(--text-tertiary)" }}>{item.provider}</small>
-                          </button>
-                        ))}
+                          />
+                        )}
                       </div>
                     )}
+                    <div className="menu">
+                      <button
+                        className="menu-btn"
+                        type="button"
+                        aria-haspopup="listbox"
+                        aria-expanded={openMenu === "model"}
+                        aria-label={`Model: ${snap.model?.name ?? snap.model?.id ?? "Model"}`}
+                        onClick={() => setOpenMenu((value) => (value === "model" ? null : "model"))}
+                      >
+                        {snap.model?.name ?? snap.model?.id ?? "Model"}
+                        <IconChevron />
+                      </button>
+                      {openMenu === "model" && (
+                        <ModelMenu
+                          models={snap.models}
+                          current={snap.model}
+                          onClose={() => setOpenMenu(null)}
+                          onSelect={(item) => {
+                            setOpenMenu(null);
+                            void bridge.setModel(item.provider, item.id);
+                          }}
+                        />
+                      )}
+                    </div>
                   </div>
                   {snap.streaming ? (
                     <button className="send" title="Stop" onClick={() => void bridge.abort()}>
