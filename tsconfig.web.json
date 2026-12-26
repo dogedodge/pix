@@ -27,6 +27,7 @@
     "src/shared/secrets.ts",
     "src/shared/models-file.ts",
     "src/shared/json-path.ts",
+    "src/shared/composer-menus.ts",
     "src/preload/index.d.ts"
   ]
 }

@@ -1,3 +1,4 @@
+import { clampThinkingLevel, thinkingLevelsForDemo } from "../../shared/composer-menus";
 import { DEMO_MODELS, demoThreads, playTimedEvents, recordedPromptEvents } from "../../shared/demo";
 import { titleFromPreview } from "../../shared/format";
 import { emptyPiConfig } from "../../shared/secrets";
@@ -25,6 +26,7 @@ let runMode: AppSnapshot["runMode"] = "local";
 let permission: AppSnapshot["permission"] = "auto";
 let thinkingLevel: AppSnapshot["thinkingLevel"] = "medium";
 let model = DEMO_MODELS[0];
+let thinkingLevels = thinkingLevelsForDemo(model);
 let projects = [project];
 let threads: ThreadInfo[] = [
   {
@@ -172,6 +174,7 @@ function snapshot(): AppSnapshot {
     runMode,
     permission,
     thinkingLevel,
+    thinkingLevels,
     models: DEMO_MODELS,
     model,
     projects,
@@ -333,10 +336,12 @@ export function createPreviewBridge(): PixBridge {
     },
     async setModel(provider, modelId) {
       model = DEMO_MODELS.find((item) => item.provider === provider && item.id === modelId) ?? model;
+      thinkingLevels = thinkingLevelsForDemo(model);
+      thinkingLevel = clampThinkingLevel(thinkingLevel, thinkingLevels);
       emit();
     },
     async setThinkingLevel(level) {
-      thinkingLevel = level;
+      if (thinkingLevels.includes(level)) thinkingLevel = level;
       emit();
     },
     async setPermission(mode) {

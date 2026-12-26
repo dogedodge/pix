@@ -6,6 +6,7 @@ export const DEMO_PROJECT_ID = "demo-pix";
 
 export const DEMO_MODELS: ModelInfo[] = [
   { provider: "demo", id: "pix-mock", name: "pix mock", contextWindow: 128000, reasoning: true },
+  { provider: "demo", id: "pix-fast", name: "pix fast", contextWindow: 32000, reasoning: false },
   { provider: "anthropic", id: "claude-sonnet-4", name: "Claude Sonnet 4", contextWindow: 200000, reasoning: true },
   { provider: "openai", id: "gpt-5.4", name: "GPT-5.4", contextWindow: 128000, reasoning: true },
 ];

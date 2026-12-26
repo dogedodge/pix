@@ -211,6 +211,7 @@ export interface AppSnapshot {
   runMode: RunMode;
   permission: PermissionMode;
   thinkingLevel: ThinkingLevel;
+  thinkingLevels: ThinkingLevel[];
   models: ModelInfo[];
   model?: ModelInfo;
   projects: ProjectInfo[];

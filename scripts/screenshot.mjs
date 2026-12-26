@@ -35,4 +35,27 @@ await page.waitForTimeout(2500);
 await page.screenshot({ path: `${outDir}streaming-response.png`, fullPage: false });
 console.log("wrote", `${outDir}streaming-response.png`);
 
+await page.goto(`${base}/?view=home&theme=light`, { waitUntil: "networkidle" });
+await page.getByRole("button", { name: /^Effort:/ }).click();
+await page.waitForTimeout(200);
+await page.screenshot({ path: `${outDir}effort-menu.png`, fullPage: false });
+console.log("wrote", `${outDir}effort-menu.png`);
+
+await page.goto(`${base}/?view=home&theme=light`, { waitUntil: "networkidle" });
+await page.getByRole("button", { name: /^Model:/ }).click();
+await page.waitForSelector(".model-menu");
+await page.waitForTimeout(200);
+await page.screenshot({ path: `${outDir}model-menu.png`, fullPage: false });
+console.log("wrote", `${outDir}model-menu.png`);
+
+await page.getByRole("searchbox", { name: "Search models" }).fill("gpt");
+await page.waitForTimeout(200);
+await page.screenshot({ path: `${outDir}model-menu-filtered.png`, fullPage: false });
+console.log("wrote", `${outDir}model-menu-filtered.png`);
+
+await page.getByRole("searchbox", { name: "Search models" }).fill("zzzz-no-model");
+await page.waitForTimeout(200);
+await page.screenshot({ path: `${outDir}model-menu-empty.png`, fullPage: false });
+console.log("wrote", `${outDir}model-menu-empty.png`);
+
 await browser.close();
