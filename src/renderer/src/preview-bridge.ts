@@ -23,7 +23,6 @@ const project: ProjectInfo = { id: folder, path: folder, name: "pix", lastOpened
 
 let theme: AppSnapshot["theme"] = "light";
 let runMode: AppSnapshot["runMode"] = "local";
-let permission: AppSnapshot["permission"] = "auto";
 let thinkingLevel: AppSnapshot["thinkingLevel"] = "medium";
 let model = DEMO_MODELS[0];
 let thinkingLevels = thinkingLevelsForDemo(model);
@@ -172,7 +171,6 @@ function snapshot(): AppSnapshot {
     theme,
     resolvedTheme: resolvedTheme(),
     runMode,
-    permission,
     thinkingLevel,
     thinkingLevels,
     models: DEMO_MODELS,
@@ -342,10 +340,6 @@ export function createPreviewBridge(): PixBridge {
     },
     async setThinkingLevel(level) {
       if (thinkingLevels.includes(level)) thinkingLevel = level;
-      emit();
-    },
-    async setPermission(mode) {
-      permission = mode;
       emit();
     },
     async setRunMode(mode) {

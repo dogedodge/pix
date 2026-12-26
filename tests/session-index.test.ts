@@ -103,12 +103,28 @@ describe("persist store", () => {
     saveState(file, {
       theme: "dark",
       runMode: "local",
-      permission: "ask",
       projects: [{ id: "/tmp/x", path: "/tmp/x", name: "x", lastOpened: 1 }],
     });
     const loaded = loadState(file);
     expect(loaded.theme).toBe("dark");
-    expect(loaded.permission).toBe("ask");
     expect(loaded.projects[0].name).toBe("x");
+  });
+
+  it("loads store files that still contain a permission field", async () => {
+    const file = join(tmpdir(), `pix-state-legacy-${Date.now()}.json`);
+    await writeFile(
+      file,
+      `${JSON.stringify({
+        theme: "light",
+        runMode: "worktree",
+        permission: "ask",
+        projects: [{ id: "/tmp/x", path: "/tmp/x", name: "x", lastOpened: 1 }],
+      })}\n`,
+    );
+    const loaded = loadState(file);
+    expect(loaded.theme).toBe("light");
+    expect(loaded.runMode).toBe("worktree");
+    expect(loaded.projects[0].name).toBe("x");
+    expect(loaded).not.toHaveProperty("permission");
   });
 });

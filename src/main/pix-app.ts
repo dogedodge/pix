@@ -22,7 +22,6 @@ import type {
   CustomProviderForm,
   LoginSession,
   ModelInfo,
-  PermissionMode,
   PiConfigSnapshot,
   PixEvent,
   ProjectInfo,
@@ -53,7 +52,6 @@ export class PixApp {
   private persist: PersistedState;
   private theme: ThemePreference;
   private runMode: RunMode;
-  private permission: PermissionMode;
   private thinkingLevel: ThinkingLevel = "medium";
   private thinkingLevels: ThinkingLevel[] = ["off", "minimal", "low", "medium", "high"];
   private projects: ProjectInfo[];
@@ -67,7 +65,6 @@ export class PixApp {
   private unsubRpc?: () => void;
   private demoAbort?: AbortController;
   private approval: ApprovalRequest | null = null;
-  private approvalWaiter?: (allow: boolean) => void;
   private engine: "pi-rpc" | "demo" = "demo";
   private stats: SessionStatsSnapshot = {};
   private error: string | null = null;
@@ -84,7 +81,6 @@ export class PixApp {
     this.persist = options.persist;
     this.theme = options.persist.theme;
     this.runMode = options.persist.runMode;
-    this.permission = options.persist.permission;
     this.projects = options.persist.projects.slice();
     this.authUnsub = this.auth.onEvent((event) => this.onAuthEvent(event));
   }
@@ -118,7 +114,6 @@ export class PixApp {
       theme: this.theme,
       resolvedTheme: this.theme === "system" ? this.options.systemTheme() : this.theme,
       runMode: this.runMode,
-      permission: this.permission,
       thinkingLevel: this.thinkingLevel,
       thinkingLevels: this.thinkingLevels,
       models: this.models,
@@ -241,9 +236,6 @@ export class PixApp {
     if (this.engine === "pi-rpc" && this.rpc) {
       try {
         await this.rpc.prompt(prompt, options?.streamingBehavior);
-        if (this.permission === "ask") {
-          this.statusMessage = "Ask mode is visual in the live engine: pi runs tools unless an ask extension is loaded.";
-        }
       } catch (error) {
         thread.running = false;
         this.error = errorMessage(error);
@@ -273,8 +265,7 @@ export class PixApp {
         /* ignore */
       }
     }
-    this.approvalWaiter?.(false);
-    this.approval = null;
+    await this.dismissApproval("deny");
     this.markIdle();
     this.emitSnapshot();
   }
@@ -309,13 +300,6 @@ export class PixApp {
     this.emitSnapshot();
   }
 
-  async setPermission(mode: PermissionMode): Promise<void> {
-    this.permission = mode;
-    this.persist.permission = mode;
-    this.flush();
-    this.emitSnapshot();
-  }
-
   async setRunMode(mode: RunMode): Promise<void> {
     this.runMode = mode;
     this.persist.runMode = mode;
@@ -337,13 +321,7 @@ export class PixApp {
 
   async respondApproval(id: string, decision: "allow" | "deny"): Promise<void> {
     if (this.approval?.id !== id) return;
-    const allow = decision === "allow";
-    if (this.rpc && this.approval.id.startsWith("ext-")) {
-      await this.rpc.respondExtension(this.approval.id.slice(4), { confirmed: allow });
-    }
-    this.approvalWaiter?.(allow);
-    this.approval = null;
-    this.approvalWaiter = undefined;
+    await this.dismissApproval(decision);
     this.emitSnapshot();
   }
 
@@ -619,48 +597,31 @@ export class PixApp {
     this.demoAbort = controller;
     const events = recordedPromptEvents(prompt);
     try {
-      for (const item of events) {
-        if (controller.signal.aborted) break;
-        if (this.permission === "ask" && item.event.type === "tool_execution_start") {
-          const args = asRecord(item.event.args);
-          const allowed = await this.ask({
-            id: `demo-${String(item.event.toolCallId ?? Date.now())}`,
-            title: `Allow ${String(item.event.toolName ?? "tool")}?`,
-            message: formatArgs(args),
-            toolName: String(item.event.toolName ?? "tool"),
-            command: typeof args?.command === "string" ? args.command : undefined,
-          });
-          if (!allowed) {
-            this.transcript = applyAgentEvent(this.transcript, {
-              type: "tool_execution_end",
-              toolCallId: item.event.toolCallId,
-              toolName: item.event.toolName,
-              result: { content: [{ type: "text", text: "Denied by the user." }] },
-              isError: true,
-            });
-            this.transcript = applyAgentEvent(this.transcript, { type: "agent_settled", aborted: true });
-            this.markIdle();
-            this.emitSnapshot();
-            return;
-          }
-        }
-        await playTimedEvents([item], (event) => {
+      await playTimedEvents(
+        events,
+        (event) => {
           this.transcript = applyAgentEvent(this.transcript, event);
           this.emitItems();
-        }, controller.signal);
-      }
+        },
+        controller.signal,
+      );
     } finally {
       this.markIdle();
       this.emitSnapshot();
     }
   }
 
-  private ask(request: ApprovalRequest): Promise<boolean> {
-    this.approval = request;
-    this.emitSnapshot();
-    return new Promise((resolve) => {
-      this.approvalWaiter = resolve;
-    });
+  private async dismissApproval(decision: "allow" | "deny"): Promise<void> {
+    const pending = this.approval;
+    this.approval = null;
+    if (!pending) return;
+    if (this.rpc && pending.id.startsWith("ext-")) {
+      try {
+        await this.rpc.respondExtension(pending.id.slice(4), { confirmed: decision === "allow" });
+      } catch {
+        /* ignore */
+      }
+    }
   }
 
   private ensureThread(prompt: string): ThreadInfo {
@@ -735,7 +696,6 @@ export class PixApp {
     this.options.save({
       theme: this.theme,
       runMode: this.runMode,
-      permission: this.permission,
       projects: this.projects,
       lastProjectId: this.selectedProjectId ?? undefined,
     });
@@ -782,17 +742,6 @@ function asModel(value: unknown): ModelInfo | undefined {
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" ? (value as Record<string, unknown>) : undefined;
-}
-
-function formatArgs(args?: Record<string, unknown>): string {
-  if (!args) return "Run this tool?";
-  if (typeof args.command === "string") return args.command;
-  if (typeof args.path === "string") return args.path;
-  try {
-    return JSON.stringify(args, null, 2);
-  } catch {
-    return "Run this tool?";
-  }
 }
 
 function errorMessage(error: unknown): string {

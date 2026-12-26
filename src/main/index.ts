@@ -81,7 +81,6 @@ app.whenReady().then(async () => {
   ipcMain.handle("pix:abort", () => pix?.abort());
   ipcMain.handle("pix:setModel", (_event, provider: string, modelId: string) => pix?.setModel(provider, modelId));
   ipcMain.handle("pix:setThinkingLevel", (_event, level: string) => pix?.setThinkingLevel(level as never));
-  ipcMain.handle("pix:setPermission", (_event, mode: string) => pix?.setPermission(mode as never));
   ipcMain.handle("pix:setRunMode", (_event, mode: string) => pix?.setRunMode(mode as never));
   ipcMain.handle("pix:setTheme", (_event, theme: string) => pix?.setTheme(theme as never));
   ipcMain.handle("pix:respondApproval", (_event, id: string, decision: "allow" | "deny") =>

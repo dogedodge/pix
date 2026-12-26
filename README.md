@@ -1,6 +1,6 @@
 # pix
 
-**pix** 是一个面向本地代码仓库的桌面编程应用：左侧按项目分组线程，中间是可流式展示的对话与工具调用，右侧审阅文件 diff。界面语言靠近 OpenAI Codex 桌面端（布局、侧栏、composer、权限与主题），产品名是 **pix**，不使用 OpenAI 的商标、标志或资源。
+**pix** 是一个面向本地代码仓库的桌面编程应用：左侧按项目分组线程，中间是可流式展示的对话与工具调用，右侧审阅文件 diff。界面语言靠近 OpenAI Codex 桌面端（布局、侧栏、composer 与主题），产品名是 **pix**，不使用 OpenAI 的商标、标志或资源。
 
 所有编码工作由 [pi coding agent](https://github.com/earendil-works/pi)（npm `@earendil-works/pi-coding-agent`，MIT）完成。pix 在主进程里为每个项目文件夹启动 `pi --mode rpc`（JSONL stdin/stdout），把 message / thinking / tool / bash / edit 事件流进 UI。
 
@@ -32,9 +32,9 @@
 - **应用内登录**：Settings → 账户 / 模型供应商。API key 与 OAuth（浏览器 + device code + 手动回调）写入 `~/.pi/agent/auth.json`，不必再开 pi 终端 `/login`
 - **自定义供应商**：表单写入 `~/.pi/agent/models.json`（保留未知字段）
 - **pi 配置**：用户级 `~/.pi/agent` 与项目级 `.pi/` 的 settings / mcp / keybindings / SYSTEM.md / APPEND_SYSTEM.md / AGENTS.md
-- 浅色 / 深色主题；composer 上的 Local / Worktree、Auto / Ask
+- 浅色 / 深色主题；composer 上的 Local / Worktree
 
-**仍为占位：** Worktree 隔离、内置终端、附件、云端运行、插件与定时任务。Ask 权限在 demo 引擎中会拦截工具调用；接入真实 pi 时，除非加载了 ask 类扩展，工具仍按 pi 默认直接执行。
+**仍为占位：** Worktree 隔离、内置终端、附件、云端运行、插件与定时任务。pi 扩展通过 `extension_ui_request`（`confirm` / `select`）弹出的确认框仍会显示。
 
 ## 运行
 

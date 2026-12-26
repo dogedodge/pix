@@ -1,11 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { PermissionMode, ProjectInfo, RunMode, ThemePreference } from "../shared/types";
+import type { ProjectInfo, RunMode, ThemePreference } from "../shared/types";
 
 export interface PersistedState {
   theme: ThemePreference;
   runMode: RunMode;
-  permission: PermissionMode;
   projects: ProjectInfo[];
   lastProjectId?: string;
 }
@@ -13,7 +12,6 @@ export interface PersistedState {
 const DEFAULT_STATE: PersistedState = {
   theme: "system",
   runMode: "local",
-  permission: "auto",
   projects: [],
 };
 
@@ -24,7 +22,6 @@ export function loadState(filePath: string): PersistedState {
     return {
       theme: parsed.theme === "dark" || parsed.theme === "light" || parsed.theme === "system" ? parsed.theme : "system",
       runMode: parsed.runMode === "worktree" ? "worktree" : "local",
-      permission: parsed.permission === "ask" ? "ask" : "auto",
       projects: Array.isArray(parsed.projects) ? parsed.projects.filter(isProject) : [],
       lastProjectId: parsed.lastProjectId,
     };
